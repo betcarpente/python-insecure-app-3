@@ -93,7 +93,12 @@ resource "google_sql_database_instance" "app_db" {
 
     database_flags {
       name  = "log_min_messages"
-      value = "ERROR"
+      value = "error"
+    }
+
+    database_flags {
+      name  = "log_min_error_statement"
+      value = "error"
     }
  
     database_flags {
@@ -118,6 +123,11 @@ resource "google_sql_database_instance" "app_db" {
 
     database_flags {
       name  = "log_hostname"
+      value = "on"
+    }
+
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
       value = "on"
     }
 
