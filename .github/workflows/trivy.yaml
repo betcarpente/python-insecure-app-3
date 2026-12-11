@@ -1,39 +1,43 @@
 name: DevSecOps - Trivy SCA Dependency Scan
- 
+
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   pull_request:
-    branches: ["main"]
- 
+    branches: [main]
+
 permissions:
   contents: read
-  actions: read
-  security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
- 
+  security-events: write
+
 jobs:
   trivy-sca:
     name: Trivy SCA Quality Gate
     runs-on: ubuntu-latest
- 
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
- 
-      - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy SCA
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
-          scan-type: "fs"
-          scan-ref: "."
-          format: "sarif"
-          output: "trivy-results.sarif"
-          severity: "HIGH,CRITICAL"
-          exit-code: "1" # Code de sortie 1 = fait échouer le job si une faille HIGH/CRITICAL est détectée
-          ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel (évite de paralyser les équipes sans solution)
- 
-      - name: Upload Trivy SARIF report to GitHub Security
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: 'true'
+          ignore-unfixed: 'true'
+          exit-code: '1'
+          trivyignores: .trivyignore
+
+      - name: Afficher les CVE dans les logs
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
+        run: jq -r '.runs[].results[]? | "\(.ruleId) — \(.message.text)"' trivy-results.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
-        if: always() && hashFiles('trivy-results.sarif') != '' # Publie le rapport si un SARIF a été généré
-        continue-on-error: true # Ne masque pas le Quality Gate Trivy en cas d'incident d'upload
         with:
-          sarif_file: "trivy-results.sarif"
+          sarif_file: trivy-results.sarif
