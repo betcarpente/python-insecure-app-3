@@ -77,8 +77,23 @@ resource "google_sql_database_instance" "app_db" {
     }
  
     database_flags {
+      name  = "log_duration"
+      value = "on"
+    }
+    
+    database_flags {
       name  = "log_checkpoints"
       value = "on"
+    }
+
+    database_flags {
+      name  = "log_lock_waits"
+      value = "on"
+    }
+
+    database_flags {
+      name  = "log_min_messages"
+      value = "ERROR"
     }
  
     database_flags {
@@ -89,6 +104,26 @@ resource "google_sql_database_instance" "app_db" {
     database_flags {
       name  = "log_disconnections"
       value = "on"
+    }
+
+    database_flags { 
+      name  = "log_statement"
+      value = "mod"
+    }
+
+    database_flags {
+      name  = "log_error_verbosity"
+      value = "default"
+    }
+
+    database_flags {
+      name  = "log_hostname"
+      value = "on"
+    }
+
+    database_flags {
+      name  = "pgaudit.log"
+      value = "all"
     }
  
     database_flags {
