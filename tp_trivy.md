@@ -67,6 +67,7 @@ on:
  
 permissions:
   contents: read
+  actions: read
   security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
  
 jobs:
@@ -79,7 +80,7 @@ jobs:
         uses: actions/checkout@v4
  
       - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: "fs"
           scan-ref: "."
@@ -90,8 +91,9 @@ jobs:
           ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel (évite de paralyser les équipes sans solution)
  
       - name: Upload Trivy SARIF report to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
-        if: always() # Publie le rapport même si Trivy a échoué
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && hashFiles('trivy-results.sarif') != '' # Publie le rapport si un SARIF a été généré
+        continue-on-error: true # Ne masque pas le Quality Gate Trivy en cas d'incident d'upload
         with:
           sarif_file: "trivy-results.sarif"
 ```

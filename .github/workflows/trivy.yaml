@@ -8,6 +8,7 @@ on:
  
 permissions:
   contents: read
+  actions: read
   security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
  
 jobs:
@@ -31,7 +32,8 @@ jobs:
           ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel (évite de paralyser les équipes sans solution)
  
       - name: Upload Trivy SARIF report to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('trivy-results.sarif') != '' # Publie le rapport si un SARIF a été généré
+        continue-on-error: true # Ne masque pas le Quality Gate Trivy en cas d'incident d'upload
         with:
           sarif_file: "trivy-results.sarif"
