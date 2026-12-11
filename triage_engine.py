@@ -400,7 +400,7 @@ def load_trivy_report(
 ) -> list[VulnerabilityAlert]:
     """Convertit un rapport Trivy (JSON natif ou SARIF) en alertes à trier.
 
-    Exploitabilité : surcharge manuelle > présence CISA KEV > NO_KNOWN_EXPLOIT.
+    Exploitabilité : UNREACHABLE (surcharge) > CISA KEV > surcharge > NO_KNOWN_EXPLOIT.
     """
     report = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if "runs" in report:
@@ -425,16 +425,15 @@ def load_trivy_report(
             continue
         seen.add(key)
 
-        override = overrides.get(finding["cve_id"])
+        override = overrides.get(finding["cve_id"]) or {}
         if isinstance(override, str):
             override = {"exploitability": override}
-        if override:
-            exploitability = override["exploitability"]
-            justification = override.get("justification", "")
-        elif finding["cve_id"].upper() in kev_ids:
-            exploitability, justification = "CISA_KEV_EXPLOITED", ""
-        else:
-            exploitability, justification = "NO_KNOWN_EXPLOIT", ""
+        exploitability = override.get("exploitability", "NO_KNOWN_EXPLOIT").upper()
+        justification = override.get("justification", "")
+        # Une non-atteignabilité démontrée prime ; sinon on garde le niveau le
+        # plus élevé, pour qu'un PUBLIC_POC documenté ne masque pas un ajout au KEV.
+        if exploitability != "UNREACHABLE" and finding["cve_id"].upper() in kev_ids:
+            exploitability = "CISA_KEV_EXPLOITED"
 
         alerts.append(
             VulnerabilityAlert(

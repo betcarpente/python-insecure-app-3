@@ -114,14 +114,19 @@ def test_load_trivy_json_with_kev_and_override(tmp_path):
     path = tmp_path / "trivy-report.json"
     path.write_text(json.dumps(report), encoding="utf-8")
     overrides = {
+        "CVE-2021-44228": "PUBLIC_POC",
         "CVE-2023-35116": {
             "exploitability": "UNREACHABLE",
             "justification": "Non appelé.",
-        }
+        },
     }
 
     alerts = load_trivy_report(
-        path, "app", "INTERNET_FACING_CRITICAL", {"CVE-2021-44228"}, overrides
+        path,
+        "app",
+        "INTERNET_FACING_CRITICAL",
+        {"CVE-2021-44228", "CVE-2023-35116"},
+        overrides,
     )
     by_cve = {a.cve_id: evaluate_vulnerability(a) for a in alerts}
 
@@ -129,6 +134,7 @@ def test_load_trivy_json_with_kev_and_override(tmp_path):
     assert by_cve["CVE-2023-43804"].priority == "P2"
     assert by_cve["CVE-2021-44228"].alert.exploitability == "CISA_KEV_EXPLOITED"
     assert by_cve["CVE-2021-44228"].priority == "P0"
+    assert by_cve["CVE-2023-35116"].alert.exploitability == "UNREACHABLE"
     assert by_cve["CVE-2023-35116"].priority == "P4"
     assert by_cve["CVE-2023-35116"].alert.justification == "Non appelé."
 

@@ -41,7 +41,8 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
 
-      # Rapport JSON natif pour le triage : contient tous les scores CVSS (v3 et v4)
+      # Rapport JSON natif pour le triage : toutes sévérités (P3/P4 viennent souvent du
+      # MEDIUM/LOW) et tous les scores CVSS (v3 et v4). Le Quality Gate reste HIGH/CRITICAL.
       - name: Trivy SCA - JSON report (triage)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
@@ -50,7 +51,7 @@ jobs:
           scanners: vuln
           format: json
           output: trivy-report.json
-          severity: HIGH,CRITICAL
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           ignore-unfixed: 'true'
           exit-code: '0'
           trivyignores: .trivyignore
@@ -75,7 +76,10 @@ jobs:
         if: ${{ !cancelled() && hashFiles('trivy-report.json') != '' }}
         env:
           ASSET_NAME: ${{ github.event.repository.name }}
-        run: python3 triage_engine.py trivy-report.json --asset-name "$ASSET_NAME" | tee triage-report.txt
+        run: |
+          python3 triage_engine.py trivy-report.json \
+            --asset-name "$ASSET_NAME" \
+            --overrides triage_overrides.json | tee triage-report.txt
 
       - name: Archive Trivy reports (SARIF, JSON, triage)
         id: reports
