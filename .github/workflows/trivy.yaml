@@ -19,7 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run Trivy SCA
+      # 1. Rapport SARIF pour l'onglet Security (ne bloque jamais)
+      - name: Trivy SCA - SARIF report
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
@@ -30,12 +31,8 @@ jobs:
           severity: HIGH,CRITICAL
           limit-severities-for-sarif: 'true'
           ignore-unfixed: 'true'
-          exit-code: '1'
+          exit-code: '0'
           trivyignores: .trivyignore
-
-      - name: Afficher les CVE dans les logs
-        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
-        run: jq -r '.runs[].results[]? | "\(.ruleId) — \(.message.text)"' trivy-results.sarif
 
       - name: Upload SARIF to GitHub Code Scanning
         if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
@@ -43,3 +40,17 @@ jobs:
         continue-on-error: true # Seul le Quality Gate Trivy doit faire échouer le job
         with:
           sarif_file: trivy-results.sarif
+
+      # 2. Quality Gate : affiche les CVE en tableau dans les logs et échoue (exit 1) s'il y en a
+      - name: Trivy SCA - Quality Gate (HIGH/CRITICAL fixables)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'true'
+          exit-code: '1'
+          trivyignores: .trivyignore
+          skip-setup-trivy: 'true'
