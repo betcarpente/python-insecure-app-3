@@ -1,0 +1,27 @@
+{
+  "CVE-2020-7694": {
+    "exploitability": "PUBLIC_POC",
+    "justification": "PoC public (injection de fausses lignes de log). Atteignable : le CMD du Dockerfile lance `fastapi run`, donc uvicorn avec les logs d'accès actifs ; chaque URL reçue via Caddy est journalisée.",
+    "evidence": "https://security.snyk.io/vuln/SNYK-PYTHON-UVICORN-575560"
+  },
+  "CVE-2020-7695": {
+    "exploitability": "UNREACHABLE",
+    "justification": "PoC public, mais aucune entrée utilisateur n'est placée dans un en-tête de réponse (app/main.py renvoie du HTML avec des en-têtes fixes) : pas de response splitting possible.",
+    "evidence": "https://security.snyk.io/vuln/SNYK-PYTHON-UVICORN-570471"
+  },
+  "CVE-2020-14343": {
+    "exploitability": "UNREACHABLE",
+    "justification": "PyYAML n'est importé nulle part dans app/ et uvicorn n'est lancé avec aucun --log-config YAML : yaml.full_load n'est jamais appelé.",
+    "evidence": "https://github.com/j4k0m/loader-CVE-2020-14343"
+  },
+  "CVE-2023-43804": {
+    "exploitability": "UNREACHABLE",
+    "justification": "PoC public, mais requests appelle urllib3 avec redirect=False et gère lui-même les redirections : la logique de redirection vulnérable d'urllib3 n'est pas exécutée.",
+    "evidence": "https://github.com/deepanshu-khurana/CVE-2023-43804"
+  },
+  "CVE-2023-32681": {
+    "exploitability": "UNREACHABLE",
+    "justification": "PoC public, mais la fuite de Proxy-Authorization exige un proxy : aucun HTTP(S)_PROXY n'est configuré (docker-compose.yaml, app/config.py).",
+    "evidence": "https://github.com/hardikmodha/POC-CVE-2023-32681"
+  }
+}

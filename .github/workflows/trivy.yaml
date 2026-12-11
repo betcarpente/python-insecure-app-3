@@ -1,37 +1,122 @@
 name: DevSecOps - Trivy SCA Dependency Scan
- 
+
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   pull_request:
-    branches: ["main"]
- 
+    branches: [main]
+
 permissions:
   contents: read
-  security-events: write # Permet d'importer les alertes SARIF dans GitHub Security
- 
+  actions: read # Requis par upload-sarif sur un dépôt privé
+  security-events: write
+
 jobs:
   trivy-sca:
     name: Trivy SCA Quality Gate
     runs-on: ubuntu-latest
- 
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
- 
-      - name: Run Trivy Vulnerability Scanner in FS (Filesystem) mode
-        uses: aquasecurity/trivy-action@master
+      - uses: actions/checkout@v4
+
+      # 1. Rapport SARIF pour l'onglet Security (ne bloque jamais)
+      - name: Trivy SCA - SARIF report
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
-          scan-type: "fs"
-          scan-ref: "."
-          format: "sarif"
-          output: "trivy-results.sarif"
-          severity: "HIGH,CRITICAL"
-          exit-code: "1" # Code de sortie 1 = fait échouer le job si une faille HIGH/CRITICAL est détectée
-          ignore-unfixed: true # Ne bloque pas s'il n'existe aucun correctif officiel (évite de paralyser les équipes sans solution)
- 
-      - name: Upload Trivy SARIF report to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
-        if: always() # Publie le rapport même si Trivy a échoué
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: 'true'
+          ignore-unfixed: 'true'
+          exit-code: '0'
+          trivyignores: .trivyignore
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true # Seul le Quality Gate Trivy doit faire échouer le job
         with:
-          sarif_file: "trivy-results.sarif"
+          sarif_file: trivy-results.sarif
+
+      # Rapport JSON natif pour le triage : toutes sévérités (P3/P4 viennent souvent du
+      # MEDIUM/LOW) et tous les scores CVSS (v3 et v4). Le Quality Gate reste HIGH/CRITICAL.
+      - name: Trivy SCA - JSON report (triage)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: json
+          output: trivy-report.json
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: 'true'
+          exit-code: '0'
+          trivyignores: .trivyignore
+          skip-setup-trivy: 'true'
+
+      # 2. Quality Gate : affiche les CVE en tableau dans les logs et échoue (exit 1) s'il y en a
+      - name: Trivy SCA - Quality Gate (HIGH/CRITICAL fixables)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'true'
+          exit-code: '1'
+          trivyignores: .trivyignore
+          skip-setup-trivy: 'true'
+
+      # 3. Triage P0-P4 (s'exécute même si le Quality Gate a échoué)
+      - name: Triage SCA P0-P4
+        if: ${{ !cancelled() && hashFiles('trivy-report.json') != '' }}
+        env:
+          ASSET_NAME: ${{ github.event.repository.name }}
+        run: |
+          python3 triage_engine.py trivy-report.json \
+            --asset-name "$ASSET_NAME" \
+            --overrides triage_overrides.json | tee triage-report.txt
+
+      - name: Archive Trivy reports (SARIF, JSON, triage)
+        id: reports
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif', 'trivy-report.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-reports
+          path: |
+            trivy-results.sarif
+            trivy-report.json
+            triage-report.txt
+          if-no-files-found: ignore
+
+      - name: Job summary (liens et triage)
+        if: ${{ !cancelled() }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          ARTIFACT_URL: ${{ steps.reports.outputs.artifact-url }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ref_filter="pr%3A${PR_NUMBER}"
+          else
+            ref_filter="branch%3A${GITHUB_REF_NAME}"
+          fi
+          {
+            echo "## 🛡️ Trivy SCA"
+            echo "- 🔎 Alertes Code Scanning (SARIF importé) : ${REPO_URL}/security/code-scanning?query=is%3Aopen+tool%3ATrivy+${ref_filter}"
+            if [ -n "$ARTIFACT_URL" ]; then
+              echo "- 📦 Rapports bruts (SARIF, JSON, triage) : ${ARTIFACT_URL}"
+            fi
+            if [ -f triage-report.txt ]; then
+              echo ""
+              echo "### Triage P0-P4"
+              echo '```text'
+              cat triage-report.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
